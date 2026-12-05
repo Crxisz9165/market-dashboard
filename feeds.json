@@ -1,0 +1,33 @@
+[
+  {"id":"fed_press","name":"聯準會 新聞稿","cat":"policy","url":"https://www.federalreserve.gov/feeds/press_all.xml"},
+  {"id":"fed_speech","name":"聯準會 官員演講","cat":"policy","url":"https://www.federalreserve.gov/feeds/speeches.xml"},
+  {"id":"ecb_press","name":"歐洲央行 新聞稿","cat":"policy","url":"https://www.ecb.europa.eu/rss/press.html"},
+  {"id":"bis_speech","name":"BIS 各國央行演講","cat":"policy","url":"https://www.bis.org/doclist/cbspeeches.rss"},
+
+  {"id":"nber","name":"NBER 工作論文","cat":"academic","url":"https://www.nber.org/rss/new.xml"},
+  {"id":"arxiv","name":"arXiv 計量金融","cat":"academic","url":"https://rss.arxiv.org/rss/q-fin"},
+  {"id":"fed_feds","name":"聯準會 FEDS 工作論文","cat":"academic","url":"https://www.federalreserve.gov/feeds/feds.xml"},
+  {"id":"fed_notes","name":"聯準會 FEDS Notes","cat":"academic","url":"https://www.federalreserve.gov/feeds/feds_notes.xml"},
+  {"id":"bis_wp","name":"BIS 工作論文","cat":"academic","url":"https://www.bis.org/doclist/wppubls.rss"},
+  {"id":"ecb_wp","name":"歐洲央行 工作論文","cat":"academic","url":"https://www.ecb.europa.eu/rss/wppub.html"},
+  {"id":"bis_fsi","name":"BIS 金融穩定研究","cat":"academic","url":"https://www.bis.org/doclist/bis_fsi_publs.rss"},
+
+  {"id":"mckinsey","name":"McKinsey Insights","cat":"think","url":"https://www.mckinsey.com/insights/rss"},
+  {"id":"bruegel","name":"Bruegel 智庫","cat":"think","url":"https://www.bruegel.org/rss.xml"},
+  {"id":"vox","name":"CEPR VoxEU","cat":"think","url":"https://cepr.org/rss/vox-content"},
+
+  {"id":"wsj","name":"WSJ 市場","cat":"news","url":"https://feeds.content.dowjones.io/public/rss/RSSMarketsMain"},
+  {"id":"ft","name":"Financial Times 市場","cat":"news","url":"https://www.ft.com/markets?format=rss"},
+  {"id":"bloomberg","name":"Bloomberg 市場","cat":"news","url":"https://feeds.bloomberg.com/markets/news.rss"},
+  {"id":"cnbc","name":"CNBC","cat":"news","url":"https://www.cnbc.com/id/100003114/device/rss/rss.html"},
+  {"id":"nyt","name":"紐約時報 商業","cat":"news","url":"https://rss.nytimes.com/services/xml/rss/nyt/Business.xml"},
+  {"id":"bbc","name":"BBC 商業","cat":"news","url":"https://feeds.bbci.co.uk/news/business/rss.xml"},
+
+  {"id":"economist","name":"The Economist 財經","cat":"commentary","url":"https://www.economist.com/finance-and-economics/rss.xml"},
+  {"id":"lse","name":"紐約聯準銀行 Liberty Street","cat":"commentary","url":"https://libertystreeteconomics.newyorkfed.org/feed/"},
+  {"id":"ecb_blog","name":"歐洲央行 部落格","cat":"commentary","url":"https://www.ecb.europa.eu/rss/blog.html"},
+  {"id":"calcrisk","name":"Calculated Risk","cat":"commentary","url":"https://www.calculatedriskblog.com/feeds/posts/default"},
+
+  {"id":"theblock","name":"The Block","cat":"crypto","url":"https://www.theblock.co/rss.xml"},
+  {"id":"decrypt","name":"Decrypt","cat":"crypto","url":"https://decrypt.co/feed"}
+]

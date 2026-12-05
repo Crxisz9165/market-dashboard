@@ -1,0 +1,66 @@
+name: Update feeds and publish
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'   # every 15 minutes (GitHub may run it a little late)
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # only for the monthly keep-alive commit
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # Keep the last good copy of each feed, so a source that fails once still shows its older items.
+      - uses: actions/cache@v4
+        with:
+          path: data
+          key: feeds-${{ github.run_id }}
+          restore-keys: feeds-
+
+      - name: Fetch feeds
+        run: node scripts/fetch-feeds.mjs
+
+      - name: Assemble site
+        run: |
+          mkdir -p _site
+          cp index.html feeds.json _site/
+          cp -r data _site/data
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      # GitHub pauses scheduled workflows in repositories with no commits for 60 days.
+      # One empty commit a month keeps the schedule running.
+      - name: Monthly keep-alive
+        if: github.event_name == 'schedule'
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $(( 30 * 86400 )) ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "keep-alive: scheduled feed updates"
+            git push
+          fi

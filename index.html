@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>市場即時看板</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 冷靜、清楚，像報紙財經版的即時行情頁
+   IDEA: 報紙財經版：上方跑馬燈，下面是行情表和走勢圖
+   PICTURE: 大型走勢圖 + 加密貨幣即時報價卡（含 24 小時迷你走勢線）
+   COLOUR/TYPE: 淺粉底、深墨字、藍綠色代表漲、酒紅色代表跌；Libre Franklin + Noto Sans TC
+   LAYOUT: 跑馬燈 → 標題與狀態 → 加密貨幣卡片 → 圖表 + 美股總覽 → 學習筆記 */
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff1ea,#1c1512);--card:light-dark(#fff9f6,#261d19);
+  --ink:light-dark(#1a1817,#f3ebe6);--mute:light-dark(#6b5f59,#b3a49c);
+  --line:light-dark(#ecd3c8,#3a2d27);--up:light-dark(#0d7680,#3fb6bf);--down:light-dark(#990f3d,#ff6f8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin","Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1320px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
+h2{font-size:22px;margin:0 0 12px;font-weight:800}
+.sub{color:var(--mute);font-size:14px;margin:6px 0 0}
+.head{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+.status{font-size:14px;color:var(--mute);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;background:#aaa}
+.dot.on{background:var(--up)}.dot.off{background:var(--down)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.coin{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;cursor:pointer;text-align:left;font:inherit;color:inherit;min-height:44px}
+.coin:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--up);outline-offset:2px}
+.coin.sel{border-color:var(--ink)}
+.coin .row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 8px}
+.sym{font-weight:800}.name{color:var(--mute);font-size:13px}
+.px{font-size:clamp(20px,2.4vw,26px);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chg{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.up{color:var(--up)}.down{color:var(--down)}
+.flash-up{animation:fu .8s}.flash-down{animation:fd .8s}
+@keyframes fu{from{background:color-mix(in srgb,var(--up) 25%,transparent)}}
+@keyframes fd{from{background:color-mix(in srgb,var(--down) 25%,transparent)}}
+@media(prefers-reduced-motion:reduce){.flash-up,.flash-down{animation:none}}
+.spark{width:100%;height:36px;display:block;margin-top:6px}
+.meta{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:0;white-space:nowrap;margin-top:4px;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.chart{height:clamp(380px,55vh,560px)}.overview{height:clamp(380px,55vh,560px)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.tabs button,.add button{font:inherit;font-size:14px;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.add{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.add input{font:inherit;font-size:16px;min-height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:14em}
+.learn{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.learn div{border-top:2px solid var(--ink);padding-top:8px}
+.learn b{display:block}.learn p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.tvbox{height:100% !important;width:100%}
+.cal{height:520px}
+.news{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+.news li{padding:12px 0;border-bottom:1px solid var(--line)}
+.news a{color:var(--ink);font-weight:600;text-decoration:none;font-size:17px;line-height:1.35}
+.news a:hover{text-decoration:underline}
+.news p{margin:4px 0 0;color:var(--mute);font-size:14px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:10px;margin-right:6px;color:#fff;white-space:nowrap}
+.t-policy{background:#0d7680}.t-academic{background:#5b4bb7}.t-think{background:#8a5a00}.t-news{background:#445}.t-commentary{background:#990f3d}.t-crypto{background:#b8520b}
+.when{font-size:12px;color:var(--mute);white-space:nowrap}
+.srcs{list-style:none;padding:0;margin:0;font-size:13px;columns:2 180px}
+.srcs li{break-inside:avoid;padding:2px 0;color:var(--mute)}
+.srcs .bad{color:var(--down)}
+.more{font:inherit;font-size:14px;min-height:40px;margin-top:12px;padding:0 16px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.note{font-size:13px;color:var(--mute)}
+.x{float:right;border:0;background:none;color:var(--mute);cursor:pointer;font-size:16px;padding:0 4px}
+</style>
+</head>
+<body>
+<!-- TradingView 跑馬燈：美股指數、利率、美元、原物料 -->
+<div class="tradingview-widget-container" id="tape"></div>
+
+<section class="band">
+  <div class="head">
+    <div>
+      <h1>市場即時看板</h1>
+      <p class="sub">加密貨幣每秒更新（Binance）；美股與指數由 TradingView 提供，部分報價有延遲。</p>
+    </div>
+    <div class="status"><span class="dot" id="dot"></span><span id="stat">連線中…</span></div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <h2>加密貨幣</h2>
+  <form class="add" id="addForm">
+    <input id="addIn" placeholder="新增幣種，例如 ADA" aria-label="新增幣種代號" autocomplete="off">
+    <button type="submit">加入</button>
+    <button type="button" id="reset">還原預設</button>
+  </form>
+  <div class="grid" id="coins"></div>
+  <p class="note" id="err"></p>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="two">
+    <div>
+      <h2>走勢圖</h2>
+      <div class="tabs" id="tabs"></div>
+      <div class="panel chart"><div class="tradingview-widget-container tvbox" id="chart"></div></div>
+    </div>
+    <div>
+      <h2>市場總覽</h2>
+      <div class="panel overview"><div class="tradingview-widget-container tvbox" id="overview"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="research">
+  <div class="head">
+    <h2 style="margin:0">研究與新聞</h2>
+    <div class="status" id="newsStat">載入中…</div>
+  </div>
+  <p class="sub" style="margin-bottom:12px">精選央行與政策機構、學術論文、顧問與智庫、主流財經媒體和深度評論，每 10–15 分鐘抓一次新資料，頁面每 5 分鐘更新。點標題會開啟原文。</p>
+  <div class="tabs" id="catTabs"></div>
+  <div class="add"><input id="q" type="search" placeholder="搜尋標題或摘要，例如 inflation、Fed、AI" aria-label="搜尋研究與新聞" style="width:min(28em,100%)"></div>
+  <div class="two">
+    <div><ol class="news" id="news"></ol><button type="button" class="more" id="more" hidden>顯示更多</button></div>
+    <div>
+      <h2>經濟數據日曆</h2>
+      <div class="panel cal"><div class="tradingview-widget-container tvbox" id="cal"></div></div>
+      <h2 style="margin-top:20px">來源狀態</h2>
+      <ul class="srcs" id="srcs"></ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <h2>每天要看什麼、為什麼</h2>
+  <div class="learn">
+    <div><b>S&amp;P 500 / Nasdaq</b><p>美國大盤方向。Nasdaq 偏科技股，波動通常比較大。</p></div>
+    <div><b>費城半導體指數 (SOX)</b><p>AI 與晶片需求的溫度計，和台積電、台股高度連動。</p></div>
+    <div><b>美國 10 年期公債殖利率</b><p>上升時，未來獲利的折現價值下降，高估值的成長股通常承壓。</p></div>
+    <div><b>VIX 恐慌指數</b><p>20 以下通常算平靜，30 以上代表市場明顯緊張。</p></div>
+    <div><b>美元指數 (DXY)</b><p>美元走強時，資金常流出新興市場，也會壓抑黃金和加密貨幣。</p></div>
+    <div><b>原油與黃金</b><p>原油影響通膨預期；黃金在避險或實質利率下降時受青睞。</p></div>
+    <div><b>比特幣</b><p>常被當成市場風險偏好的指標，24 小時交易，週末也會先反映消息。</p></div>
+    <div><b>經濟數據日曆</b><p>CPI、非農就業、Fed 利率決議公布當天，波動通常最大。</p></div>
+  </div>
+  <p class="note">本頁只顯示公開行情與觀念說明，不構成投資建議。</p>
+</section>
+
+<script>
+{
+const DEFAULT=['BTC','ETH','SOL','BNB','XRP','DOGE'];
+const NAMES={BTC:'比特幣',ETH:'以太幣',SOL:'Solana',BNB:'BNB',XRP:'XRP',DOGE:'狗狗幣',ADA:'Cardano',AVAX:'Avalanche',LINK:'Chainlink',DOT:'Polkadot',TON:'Toncoin',TRX:'TRON'};
+const CHARTS=[['BTC/USDT','BINANCE:BTCUSDT'],['ETH/USDT','BINANCE:ETHUSDT'],['S&P 500','FOREXCOM:SPXUSD'],['Nasdaq 100','FOREXCOM:NSXUSD'],['台積電 ADR','NYSE:TSM'],['輝達','NASDAQ:NVDA'],['蘋果','NASDAQ:AAPL'],['黃金','OANDA:XAUUSD']];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let list;
+try{list=JSON.parse(localStorage.getItem('mk-coins'))||DEFAULT}catch(e){list=DEFAULT}
+const save=()=>{try{localStorage.setItem('mk-coins',JSON.stringify(list))}catch(e){}};
+const state={};let ws,wsTimer,pollTimer;
+let chartSym=(()=>{try{return localStorage.getItem('mk-chart')||CHARTS[0][1]}catch(e){return CHARTS[0][1]}})();
+
+const fmt=v=>{if(v==null||isNaN(v))return '—';const d=v>=1000?2:v>=1?3:6;return '$'+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:d})};
+const fmtVol=v=>v>=1e9?(v/1e9).toFixed(2)+'B':v>=1e6?(v/1e6).toFixed(1)+'M':v.toFixed(0);
+
+function renderCoins(){
+  $('coins').innerHTML=list.map(s=>`<div class="coin" id="c-${esc(s)}" tabindex="0" role="button" aria-label="${esc(s)} 走勢圖" data-s="${esc(s)}">
+    <button class="x" data-rm="${esc(s)}" aria-label="移除 ${esc(s)}">×</button>
+    <div class="row"><span><span class="sym">${esc(s)}</span> <span class="name">${esc(NAMES[s]||'')}</span></span></div>
+    <div class="row"><span class="px" data-f="px">—</span><span class="chg" data-f="chg">—</span></div>
+    <svg class="spark" data-f="spark" preserveAspectRatio="none"></svg>
+    <div class="meta"><span data-f="hl">高 — / 低 —</span><span data-f="vol"></span></div></div>`).join('');
+  list.forEach(s=>{paint(s);loadSpark(s)});
+}
+function paint(s,flash){
+  const el=$('c-'+s),d=state[s];if(!el||!d)return;
+  const q=f=>el.querySelector(`[data-f=${f}]`);
+  const pct=d.open?((d.price-d.open)/d.open*100):0;
+  q('px').textContent=fmt(d.price);
+  const c=q('chg');c.textContent=(pct>=0?'+':'')+pct.toFixed(2)+'%';c.className='chg '+(pct>=0?'up':'down');
+  q('hl').textContent=`高 ${fmt(d.high)} / 低 ${fmt(d.low)}`;
+  q('vol').textContent=d.qv?'成交 $'+fmtVol(d.qv):'';
+  if(flash){el.classList.remove('flash-up','flash-down');void el.offsetWidth;el.classList.add(flash)}
+  drawSpark(s);
+}
+function drawSpark(s){
+  const el=$('c-'+s),d=state[s];if(!el||!d||!d.hist)return;
+  const svg=el.querySelector('.spark'),W=svg.clientWidth||200,H=36;
+  const pts=d.hist.concat(d.price?[d.price]:[]);if(pts.length<2)return;
+  const mn=Math.min(...pts),mx=Math.max(...pts),r=mx-mn||1;
+  const p=pts.map((v,i)=>`${(i/(pts.length-1)*W).toFixed(1)},${(H-2-(v-mn)/r*(H-4)).toFixed(1)}`).join(' ');
+  const col=pts[pts.length-1]>=pts[0]?'var(--up)':'var(--down)';
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.innerHTML=`<polyline points="${p}" fill="none" stroke="${col}" stroke-width="1.6"/>`;
+}
+async function loadSpark(s){
+  try{const r=await fetch(`https://api.binance.com/api/v3/klines?symbol=${s}USDT&interval=1h&limit=24`);
+    if(!r.ok)throw 0;const k=await r.json();
+    state[s]=Object.assign(state[s]||{},{hist:k.map(x=>+x[4])});drawSpark(s);
+  }catch(e){}
+}
+function setStatus(on,txt){$('dot').className='dot '+(on?'on':'off');$('stat').textContent=txt}
+
+function connect(){
+  clearTimeout(wsTimer);if(ws){ws.onclose=null;ws.close()}
+  if(!list.length){setStatus(false,'沒有追蹤的幣種');return}
+  const streams=list.map(s=>s.toLowerCase()+'usdt@miniTicker').join('/');
+  try{ws=new WebSocket('wss://stream.binance.com:9443/stream?streams='+streams)}catch(e){return startPoll()}
+  ws.onopen=()=>{setStatus(true,'即時連線中');clearInterval(pollTimer);$('err').textContent=''};
+  ws.onmessage=e=>{
+    const m=JSON.parse(e.data).data;if(!m)return;const s=m.s.replace(/USDT$/,'');
+    const prev=state[s]&&state[s].price,price=+m.c;
+    state[s]=Object.assign(state[s]||{},{price,open:+m.o,high:+m.h,low:+m.l,qv:+m.q});
+    paint(s,prev&&price!==prev?(price>prev?'flash-up':'flash-down'):null);
+    $('stat').textContent='即時連線中 · '+new Date().toLocaleTimeString('zh-TW');
+  };
+  ws.onerror=()=>{};
+  ws.onclose=()=>{setStatus(false,'連線中斷，改用每 30 秒更新');startPoll();wsTimer=setTimeout(connect,15000)};
+}
+async function poll(){
+  try{const r=await fetch('https://api.binance.com/api/v3/ticker/24hr?symbols='+encodeURIComponent(JSON.stringify(list.map(s=>s+'USDT'))));
+    if(!r.ok)throw new Error(r.status);
+    (await r.json()).forEach(m=>{const s=m.symbol.replace(/USDT$/,'');
+      state[s]=Object.assign(state[s]||{},{price:+m.lastPrice,open:+m.openPrice,high:+m.highPrice,low:+m.lowPrice,qv:+m.quoteVolume});paint(s)});
+    $('err').textContent='';
+  }catch(e){$('err').textContent='無法取得 Binance 報價：網路可能被擋，或有幣種代號不存在。'}
+}
+function startPoll(){clearInterval(pollTimer);poll();pollTimer=setInterval(poll,30000)}
+
+$('addForm').addEventListener('submit',async e=>{
+  e.preventDefault();const s=$('addIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(!s||list.includes(s))return;
+  try{const r=await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${s}USDT`);if(!r.ok)throw 0}
+  catch(_){$('err').textContent=`Binance 上找不到 ${s}/USDT。`;return}
+  list=list.concat(s);save();$('addIn').value='';renderCoins();connect();
+});
+$('reset').addEventListener('click',()=>{list=DEFAULT.slice();save();renderCoins();connect()});
+$('coins').addEventListener('click',e=>{
+  const rm=e.target.closest('[data-rm]');
+  if(rm){e.stopPropagation();list=list.filter(x=>x!==rm.dataset.rm);save();renderCoins();connect();return}
+  const c=e.target.closest('.coin');if(c)setChart('BINANCE:'+c.dataset.s+'USDT');
+});
+$('coins').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('coin')){e.preventDefault();setChart('BINANCE:'+e.target.dataset.s+'USDT')}});
+
+function tvWidget(host,name,cfg){
+  host.innerHTML='<div class="tradingview-widget-container__widget" style="height:100%"></div>';
+  const sc=document.createElement('script');sc.src=`https://s3.tradingview.com/external-embedding/embed-widget-${name}.js`;sc.async=true;
+  sc.textContent=JSON.stringify(cfg);host.appendChild(sc);
+}
+const dark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+function renderTabs(){
+  $('tabs').innerHTML=CHARTS.map(([l,s])=>`<button type="button" data-sym="${esc(s)}" aria-pressed="${s===chartSym}">${esc(l)}</button>`).join('');
+}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setChart(b.dataset.sym)});
+function setChart(sym){
+  chartSym=sym;try{localStorage.setItem('mk-chart',sym)}catch(e){}
+  renderTabs();
+  tvWidget($('chart'),'advanced-chart',{symbol:sym,interval:'60',timezone:'Asia/Taipei',theme:dark()?'dark':'light',style:'1',locale:'zh_TW',autosize:true,allow_symbol_change:true,hide_side_toolbar:false,calendar:false});
+}
+function renderTV(){
+  tvWidget($('tape'),'ticker-tape',{symbols:[
+    {proName:'FOREXCOM:SPXUSD',title:'S&P 500'},{proName:'FOREXCOM:NSXUSD',title:'Nasdaq 100'},{proName:'FOREXCOM:DJI',title:'道瓊'},
+    {proName:'TVC:VIX',title:'VIX'},{proName:'TVC:US10Y',title:'美10年債'},{proName:'TVC:DXY',title:'美元指數'},
+    {proName:'OANDA:XAUUSD',title:'黃金'},{proName:'TVC:USOIL',title:'原油'},{proName:'NYSE:TSM',title:'台積電ADR'},
+    {proName:'BINANCE:BTCUSDT',title:'BTC'},{proName:'FX_IDC:USDTWD',title:'美元/台幣'}],
+    showSymbolLogo:true,isTransparent:true,displayMode:'adaptive',colorTheme:dark()?'dark':'light',locale:'zh_TW'});
+  tvWidget($('overview'),'market-overview',{colorTheme:dark()?'dark':'light',dateRange:'1D',showChart:true,locale:'zh_TW',width:'100%',height:'100%',isTransparent:true,showSymbolLogo:true,
+    tabs:[
+      {title:'指數',symbols:[{s:'FOREXCOM:SPXUSD',d:'S&P 500'},{s:'FOREXCOM:NSXUSD',d:'Nasdaq 100'},{s:'FOREXCOM:DJI',d:'道瓊'},{s:'NASDAQ:SOX',d:'費城半導體'},{s:'TVC:VIX',d:'VIX'}]},
+      {title:'科技股',symbols:[{s:'NASDAQ:NVDA',d:'輝達'},{s:'NYSE:TSM',d:'台積電 ADR'},{s:'NASDAQ:AAPL',d:'蘋果'},{s:'NASDAQ:MSFT',d:'微軟'},{s:'NASDAQ:GOOGL',d:'Alphabet'},{s:'NASDAQ:AMZN',d:'亞馬遜'}]},
+      {title:'利率/匯率',symbols:[{s:'TVC:US10Y',d:'美10年債'},{s:'TVC:US02Y',d:'美2年債'},{s:'TVC:DXY',d:'美元指數'},{s:'FX_IDC:USDTWD',d:'美元/台幣'}]},
+      {title:'原物料',symbols:[{s:'OANDA:XAUUSD',d:'黃金'},{s:'TVC:USOIL',d:'原油'},{s:'TVC:SILVER',d:'白銀'}]}]});
+}
+/* ---------- 研究與新聞 ---------- */
+const CATS=[['all','全部'],['policy','政策文件'],['academic','學術論文'],['think','顧問與智庫'],['news','權威報導'],['commentary','深度評論'],['crypto','加密貨幣']];
+let feeds=[],items=[],cat='all',shown=40;
+try{cat=localStorage.getItem('mk-cat')||'all'}catch(e){}
+const catName=c=>(CATS.find(x=>x[0]===c)||[,''])[1];
+const plain=h=>{if(!h)return '';const t=new DOMParser().parseFromString(h,'text/html').body.textContent||'';return t.replace(/\s+/g,' ').trim()};
+const pick=(el,names)=>{for(const n of names){const x=el.getElementsByTagName(n)[0];if(x&&x.textContent.trim())return x}return null};
+function parseFeed(xml,f){
+  const doc=new DOMParser().parseFromString(xml,'text/xml');
+  const nodes=[...doc.getElementsByTagName('item'),...doc.getElementsByTagName('entry')];
+  return nodes.slice(0,25).map(n=>{
+    const t=pick(n,['title']);let link='';
+    const le=n.getElementsByTagName('link');
+    for(const l of le){const h=l.getAttribute('href');if(h&&(!l.getAttribute('rel')||l.getAttribute('rel')==='alternate')){link=h;break}if(!h&&l.textContent.trim()){link=l.textContent.trim();break}}
+    if(!link){const g=pick(n,['guid']);if(g&&/^https?:/.test(g.textContent.trim()))link=g.textContent.trim()}
+    const d=pick(n,['pubDate','published','updated','dc:date','date']);
+    const s=pick(n,['description','summary','content','content:encoded']);
+    const date=d?new Date(d.textContent.trim()):null;
+    let sum=plain(s&&s.textContent).replace(/^arXiv:\S+\s+Announce Type:\s*\S+\s+Abstract:\s*/i,'');if(sum.length>220)sum=sum.slice(0,220).replace(/\s\S*$/,'')+'…';
+    return {title:plain(t&&t.textContent),link,date:date&&!isNaN(date)?date:null,sum,src:f.name,cat:f.cat};
+  }).filter(x=>x.title);
+}
+async function getText(r){
+  const buf=await r.arrayBuffer();const head=new TextDecoder('ascii').decode(buf.slice(0,200));
+  const m=head.match(/encoding=["']([\w-]+)["']/i);
+  try{return new TextDecoder(m?m[1]:'utf-8').decode(buf)}catch(e){return new TextDecoder().decode(buf)}
+}
+const ago=d=>{if(!d)return '';const m=(Date.now()-d)/6e4;if(m<1)return '剛剛';if(m<60)return Math.floor(m)+' 分鐘前';if(m<1440)return Math.floor(m/60)+' 小時前';
+  return d.toLocaleDateString('zh-TW',{month:'numeric',day:'numeric'})};
+async function loadNews(){
+  try{feeds=await (await fetch('feeds.json',{cache:'no-store'})).json()}catch(e){$('newsStat').textContent='讀不到來源清單，請用「開啟看板.bat」啟動。';return}
+  let status=[];try{status=await (await fetch('data/status.json',{cache:'no-store'})).json()}catch(e){}
+  const st={};(Array.isArray(status)?status:[status]).forEach(s=>{if(s&&s.id)st[s.id]=s});
+  const all=[];const res={};
+  await Promise.all(feeds.map(async f=>{
+    try{const r=await fetch('data/'+f.id+'.xml',{cache:'no-store'});if(!r.ok)throw 0;const got=parseFeed(await getText(r),f);res[f.id]=got.length;all.push(...got)}
+    catch(e){res[f.id]=-1}
+  }));
+  const seen=new Set();
+  items=all.filter(x=>{const k=x.link||x.title;if(seen.has(k))return false;seen.add(k);return true})
+    .sort((a,b)=>(b.date||0)-(a.date||0));
+  $('srcs').innerHTML=feeds.map(f=>{const n=res[f.id],s=st[f.id];const bad=n<0||(s&&!s.ok);
+    return `<li class="${bad?'bad':''}">${bad?'⚠ ':'✓ '}${esc(f.name)}${n>0?` · ${n} 則`:''}${s&&!s.ok?'（上次抓取失敗）':''}</li>`}).join('');
+  const okN=feeds.filter(f=>res[f.id]>0).length;
+  $('newsStat').textContent=items.length?`${okN}/${feeds.length} 個來源 · ${items.length} 則 · 更新於 ${new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'})}`:'第一次啟動需要約 1 分鐘抓取資料，請稍候…';
+  renderNews();
+  if(!items.length)setTimeout(loadNews,20000);
+}
+function renderNews(){
+  $('catTabs').innerHTML=CATS.map(([k,l])=>{const n=k==='all'?items.length:items.filter(x=>x.cat===k).length;
+    return `<button type="button" data-cat="${k}" aria-pressed="${k===cat}">${l} <span style="opacity:.6">${n}</span></button>`}).join('');
+  const q=$('q').value.trim().toLowerCase();
+  const list=items.filter(x=>(cat==='all'||x.cat===cat)&&(!q||(x.title+' '+x.sum+' '+x.src).toLowerCase().includes(q)));
+  $('news').innerHTML=list.slice(0,shown).map(x=>{
+    const href=/^https?:\/\//.test(x.link)?x.link:'';
+    const title=href?`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a>`:`<b>${esc(x.title)}</b>`;
+    return `<li><div><span class="tag t-${x.cat}">${esc(catName(x.cat))}</span><span class="when">${esc(x.src)} · ${esc(ago(x.date))}</span></div>${title}${x.sum?`<p>${esc(x.sum)}</p>`:''}</li>`}).join('')
+    || '<li class="note">沒有符合的項目。</li>';
+  $('more').hidden=list.length<=shown;
+}
+$('catTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cat=b.dataset.cat;shown=40;try{localStorage.setItem('mk-cat',cat)}catch(_){}renderNews()});
+$('q').addEventListener('input',()=>{shown=40;renderNews()});
+$('more').addEventListener('click',()=>{shown+=40;renderNews()});
+tvWidget($('cal'),'events',{colorTheme:dark()?'dark':'light',isTransparent:true,width:'100%',height:'100%',locale:'zh_TW',importanceFilter:'0,1',countryFilter:'us,eu,cn,jp,tw'});
+loadNews();setInterval(loadNews,300000);
+
+renderCoins();renderTabs();connect();renderTV();setChart(chartSym);
+const ro=new ResizeObserver(()=>list.forEach(drawSpark));ro.observe($('coins'));
+}
+</script>
+</body>
+</html>
