@@ -1,37 +1,23 @@
 # Serves the dashboard at http://localhost:8765 (local only). Ctrl+C to stop.
 param([switch]$NoBrowser)
-# A background worker downloads every feed listed in feeds.json every 10 minutes
-# into .\data, which the page reads as data/<id>.xml (same layout as the GitHub site).
+# A background worker runs scripts/fetch-feeds.mjs (Node.js) every 10 minutes. It downloads
+# every feed in feeds.json into .\data and builds data/items.json with Chinese translations,
+# the same files the GitHub site serves.
 $root = $PSScriptRoot
 $port = 8765
-$cache = Join-Path $root 'data'
-New-Item -ItemType Directory -Force $cache | Out-Null
+New-Item -ItemType Directory -Force (Join-Path $root 'data') | Out-Null
 
 # ---- background feed refresher (own runspace so the web server stays responsive)
 $worker = [powershell]::Create()
 [void]$worker.AddScript({
-  param($root, $cache)
-  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  param($root)
+  $script = Join-Path $root 'scripts\fetch-feeds.mjs'
+  $log = Join-Path $root 'data\fetch.log'
   while ($true) {
-    $feeds = Get-Content (Join-Path $root 'feeds.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-    $status = @()
-    foreach ($f in $feeds) {
-      $out = Join-Path $cache ($f.id + '.xml')
-      try {
-        $wc = New-Object System.Net.WebClient
-        $wc.Headers.Add('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) MarketDashboard/1.0')
-        $bytes = $wc.DownloadData($f.url)
-        [System.IO.File]::WriteAllBytes($out, $bytes)
-        $status += @{ id = $f.id; ok = $true; at = (Get-Date).ToString('o') }
-      } catch {
-        $status += @{ id = $f.id; ok = $false; at = (Get-Date).ToString('o'); err = $_.Exception.Message }
-      }
-    }
-    $json = ConvertTo-Json @($status) -Compress
-    [System.IO.File]::WriteAllText((Join-Path $cache 'status.json'), $json, [System.Text.Encoding]::UTF8)
+    try { & node $script *> $log } catch { "node failed: $_" | Out-File $log }
     Start-Sleep -Seconds 600
   }
-}).AddArgument($root).AddArgument($cache)
+}).AddArgument($root)
 $null = $worker.BeginInvoke()
 
 # ---- web server

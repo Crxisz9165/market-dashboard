@@ -61,6 +61,7 @@ h2{font-size:22px;margin:0 0 12px;font-weight:800}
 .news a{color:var(--ink);font-weight:600;text-decoration:none;font-size:17px;line-height:1.35}
 .news a:hover{text-decoration:underline}
 .news p{margin:4px 0 0;color:var(--mute);font-size:14px}
+.news .orig{font-size:13px;color:var(--mute);margin-top:2px;font-style:italic}
 .tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:10px;margin-right:6px;color:#fff;white-space:nowrap}
 .t-policy{background:#0d7680}.t-academic{background:#5b4bb7}.t-think{background:#8a5a00}.t-news{background:#445}.t-commentary{background:#990f3d}.t-crypto{background:#b8520b}
 .when{font-size:12px;color:var(--mute);white-space:nowrap}
@@ -116,9 +117,9 @@ h2{font-size:22px;margin:0 0 12px;font-weight:800}
     <h2 style="margin:0">研究與新聞</h2>
     <div class="status" id="newsStat">載入中…</div>
   </div>
-  <p class="sub" style="margin-bottom:12px">精選央行與政策機構、學術論文、顧問與智庫、主流財經媒體和深度評論，每 10–15 分鐘抓一次新資料，頁面每 5 分鐘更新。點標題會開啟原文。</p>
+  <p class="sub" style="margin-bottom:12px">精選央行與政策機構、學術論文、顧問與智庫、主流財經媒體和深度評論，每 10–15 分鐘抓一次新資料並自動翻成中文（機器翻譯，重要內容請以原文為準），頁面每 5 分鐘更新。點標題會開啟原文。</p>
   <div class="tabs" id="catTabs"></div>
-  <div class="add"><input id="q" type="search" placeholder="搜尋標題或摘要，例如 inflation、Fed、AI" aria-label="搜尋研究與新聞" style="width:min(28em,100%)"></div>
+  <div class="add"><input id="q" type="search" placeholder="搜尋標題或摘要，例如 inflation、Fed、AI" aria-label="搜尋研究與新聞" style="width:min(28em,100%)"><button type="button" id="langBtn" aria-pressed="false">顯示原文</button></div>
   <div class="two">
     <div><ol class="news" id="news"></ol><button type="button" class="more" id="more" hidden>顯示更多</button></div>
     <div>
@@ -274,61 +275,39 @@ const CATS=[['all','全部'],['policy','政策文件'],['academic','學術論文
 let feeds=[],items=[],cat='all',shown=40;
 try{cat=localStorage.getItem('mk-cat')||'all'}catch(e){}
 const catName=c=>(CATS.find(x=>x[0]===c)||[,''])[1];
-const plain=h=>{if(!h)return '';const t=new DOMParser().parseFromString(h,'text/html').body.textContent||'';return t.replace(/\s+/g,' ').trim()};
-const pick=(el,names)=>{for(const n of names){const x=el.getElementsByTagName(n)[0];if(x&&x.textContent.trim())return x}return null};
-function parseFeed(xml,f){
-  const doc=new DOMParser().parseFromString(xml,'text/xml');
-  const nodes=[...doc.getElementsByTagName('item'),...doc.getElementsByTagName('entry')];
-  return nodes.slice(0,25).map(n=>{
-    const t=pick(n,['title']);let link='';
-    const le=n.getElementsByTagName('link');
-    for(const l of le){const h=l.getAttribute('href');if(h&&(!l.getAttribute('rel')||l.getAttribute('rel')==='alternate')){link=h;break}if(!h&&l.textContent.trim()){link=l.textContent.trim();break}}
-    if(!link){const g=pick(n,['guid']);if(g&&/^https?:/.test(g.textContent.trim()))link=g.textContent.trim()}
-    const d=pick(n,['pubDate','published','updated','dc:date','date']);
-    const s=pick(n,['description','summary','content','content:encoded']);
-    const date=d?new Date(d.textContent.trim()):null;
-    let sum=plain(s&&s.textContent).replace(/^arXiv:\S+\s+Announce Type:\s*\S+\s+Abstract:\s*/i,'');if(sum.length>220)sum=sum.slice(0,220).replace(/\s\S*$/,'')+'…';
-    return {title:plain(t&&t.textContent),link,date:date&&!isNaN(date)?date:null,sum,src:f.name,cat:f.cat};
-  }).filter(x=>x.title);
-}
-async function getText(r){
-  const buf=await r.arrayBuffer();const head=new TextDecoder('ascii').decode(buf.slice(0,200));
-  const m=head.match(/encoding=["']([\w-]+)["']/i);
-  try{return new TextDecoder(m?m[1]:'utf-8').decode(buf)}catch(e){return new TextDecoder().decode(buf)}
-}
+let zh=true;try{zh=localStorage.getItem('mk-lang')!=='en'}catch(e){}
 const ago=d=>{if(!d)return '';const m=(Date.now()-d)/6e4;if(m<1)return '剛剛';if(m<60)return Math.floor(m)+' 分鐘前';if(m<1440)return Math.floor(m/60)+' 小時前';
   return d.toLocaleDateString('zh-TW',{month:'numeric',day:'numeric'})};
 async function loadNews(){
   try{feeds=await (await fetch('feeds.json',{cache:'no-store'})).json()}catch(e){$('newsStat').textContent='讀不到來源清單，請用「開啟看板.bat」啟動。';return}
-  let status=[];try{status=await (await fetch('data/status.json',{cache:'no-store'})).json()}catch(e){}
-  const st={};(Array.isArray(status)?status:[status]).forEach(s=>{if(s&&s.id)st[s.id]=s});
-  const all=[];const res={};
-  await Promise.all(feeds.map(async f=>{
-    try{const r=await fetch('data/'+f.id+'.xml',{cache:'no-store'});if(!r.ok)throw 0;const got=parseFeed(await getText(r),f);res[f.id]=got.length;all.push(...got)}
-    catch(e){res[f.id]=-1}
-  }));
-  const seen=new Set();
-  items=all.filter(x=>{const k=x.link||x.title;if(seen.has(k))return false;seen.add(k);return true})
-    .sort((a,b)=>(b.date||0)-(a.date||0));
-  $('srcs').innerHTML=feeds.map(f=>{const n=res[f.id],s=st[f.id];const bad=n<0||(s&&!s.ok);
-    return `<li class="${bad?'bad':''}">${bad?'⚠ ':'✓ '}${esc(f.name)}${n>0?` · ${n} 則`:''}${s&&!s.ok?'（上次抓取失敗）':''}</li>`}).join('');
-  const okN=feeds.filter(f=>res[f.id]>0).length;
-  $('newsStat').textContent=items.length?`${okN}/${feeds.length} 個來源 · ${items.length} 則 · 更新於 ${new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'})}`:'第一次啟動需要約 1 分鐘抓取資料，請稍候…';
+  let d=null;try{const r=await fetch('data/items.json',{cache:'no-store'});if(r.ok)d=await r.json()}catch(e){}
+  if(!d||!Array.isArray(d.items)){$('newsStat').textContent='第一次啟動需要約 1–2 分鐘抓取並翻譯資料，請稍候…';setTimeout(loadNews,20000);return}
+  items=d.items.map(x=>Object.assign({},x,{date:x.date?new Date(x.date):null}));
+  const st={};(d.status||[]).forEach(s=>{if(s&&s.id)st[s.id]=s});
+  const cnt={};items.forEach(x=>{cnt[x.feed]=(cnt[x.feed]||0)+1});
+  $('srcs').innerHTML=feeds.map(f=>{const n=cnt[f.id]||0,s=st[f.id];const bad=!n||(s&&!s.ok);
+    return `<li class="${bad?'bad':''}">${bad?'⚠ ':'✓ '}${esc(f.name)}${n?` · ${n} 則`:''}${s&&!s.ok?'（上次抓取失敗）':''}</li>`}).join('');
+  const okN=feeds.filter(f=>cnt[f.id]).length,zhN=items.filter(x=>x.title_zh).length;
+  const t=d.updated?new Date(d.updated):new Date();
+  $('newsStat').textContent=`${okN}/${feeds.length} 個來源 · ${items.length} 則（已翻譯 ${zhN}）· 資料更新於 ${t.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'})}`;
   renderNews();
-  if(!items.length)setTimeout(loadNews,20000);
 }
 function renderNews(){
+  $('langBtn').textContent=zh?'顯示原文':'顯示中文';$('langBtn').setAttribute('aria-pressed',String(!zh));
   $('catTabs').innerHTML=CATS.map(([k,l])=>{const n=k==='all'?items.length:items.filter(x=>x.cat===k).length;
     return `<button type="button" data-cat="${k}" aria-pressed="${k===cat}">${l} <span style="opacity:.6">${n}</span></button>`}).join('');
   const q=$('q').value.trim().toLowerCase();
-  const list=items.filter(x=>(cat==='all'||x.cat===cat)&&(!q||(x.title+' '+x.sum+' '+x.src).toLowerCase().includes(q)));
+  const list=items.filter(x=>(cat==='all'||x.cat===cat)&&(!q||[x.title,x.title_zh,x.sum,x.sum_zh,x.src].join(' ').toLowerCase().includes(q)));
   $('news').innerHTML=list.slice(0,shown).map(x=>{
     const href=/^https?:\/\//.test(x.link)?x.link:'';
-    const title=href?`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a>`:`<b>${esc(x.title)}</b>`;
-    return `<li><div><span class="tag t-${x.cat}">${esc(catName(x.cat))}</span><span class="when">${esc(x.src)} · ${esc(ago(x.date))}</span></div>${title}${x.sum?`<p>${esc(x.sum)}</p>`:''}</li>`}).join('')
+    const main=zh&&x.title_zh?x.title_zh:x.title, sum=zh&&x.sum_zh?x.sum_zh:x.sum;
+    const title=href?`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(main)}</a>`:`<b>${esc(main)}</b>`;
+    const orig=zh&&x.title_zh?`<div class="orig">${esc(x.title)}</div>`:'';
+    return `<li><div><span class="tag t-${x.cat}">${esc(catName(x.cat))}</span><span class="when">${esc(x.src)} · ${esc(ago(x.date))}</span></div>${title}${orig}${sum?`<p>${esc(sum)}</p>`:''}</li>`}).join('')
     || '<li class="note">沒有符合的項目。</li>';
   $('more').hidden=list.length<=shown;
 }
+$('langBtn').addEventListener('click',()=>{zh=!zh;try{localStorage.setItem('mk-lang',zh?'zh':'en')}catch(_){}renderNews()});
 $('catTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cat=b.dataset.cat;shown=40;try{localStorage.setItem('mk-cat',cat)}catch(_){}renderNews()});
 $('q').addEventListener('input',()=>{shown=40;renderNews()});
 $('more').addEventListener('click',()=>{shown+=40;renderNews()});
