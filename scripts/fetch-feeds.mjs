@@ -80,9 +80,13 @@ items = items.filter(x => { const k = x.link || x.title; if (seen.has(k)) return
   .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
 // ---------- 3. translate (cached) ----------
-const tFile = new URL('translations.json', out);
+// Translations live in translations/zh.json, which is committed: the local server translates and pushes it,
+// and GitHub Actions (where the free translator is blocked) only applies it (TRANSLATE=0).
+const tFile = new URL('translations/zh.json', root);
+await mkdir(new URL('translations/', root), { recursive: true });
 let cache = {};
 try { cache = JSON.parse(await readFile(tFile, 'utf8')); } catch {}
+const TRANSLATE = process.env.TRANSLATE !== '0';
 const hasCJK = s => /[㐀-鿿]/.test(s);
 async function translate(s) {
   const u = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-TW&dt=t&q=' + encodeURIComponent(s);
@@ -91,7 +95,7 @@ async function translate(s) {
   const j = await r.json();
   return j[0].map(p => p[0]).join('').trim();
 }
-const todo = [...new Set(items.flatMap(x => [x.title, x.sum]).filter(s => s && !hasCJK(s) && !(s in cache)))].slice(0, MAX_NEW);
+const todo = !TRANSLATE ? [] : [...new Set(items.flatMap(x => [x.title, x.sum]).filter(s => s && !hasCJK(s) && !(s in cache)))].slice(0, MAX_NEW);
 // one at a time with a short pause; on a rate limit, wait and retry, and stop for this run after repeated limits
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let done = 0, failed = 0, lastErr = '';
@@ -113,7 +117,8 @@ for (const x of items) {
     if (s && cache[s]) { used[s] = cache[s]; x[k + '_zh'] = cache[s]; }
   }
 }
-await writeFile(tFile, JSON.stringify(used));
+// only the local run rewrites the file, so a run that can't translate never drops entries
+if (TRANSLATE) await writeFile(tFile, JSON.stringify(used, null, 0));
 
 // ---------- 4. write ----------
 await writeFile(new URL('status.json', out), JSON.stringify(status));

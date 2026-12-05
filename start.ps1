@@ -2,7 +2,8 @@
 param([switch]$NoBrowser)
 # A background worker runs scripts/fetch-feeds.mjs (Node.js) every 10 minutes. It downloads
 # every feed in feeds.json into .\data and builds data/items.json with Chinese translations,
-# the same files the GitHub site serves.
+# the same files the GitHub site serves. New translations (translations/zh.json) are committed and
+# pushed to GitHub, where the free translator is blocked.
 $root = $PSScriptRoot
 $port = 8765
 New-Item -ItemType Directory -Force (Join-Path $root 'data') | Out-Null
@@ -15,6 +16,18 @@ $worker = [powershell]::Create()
   $log = Join-Path $root 'data\fetch.log'
   while ($true) {
     try { & node $script *> $log } catch { "node failed: $_" | Out-File $log }
+    # push new translations to GitHub so the online site shows them too
+    try {
+      Push-Location $root
+      git add translations/zh.json 2>$null
+      git diff --cached --quiet
+      if ($LASTEXITCODE -ne 0) {
+        git commit -q -m "Update Chinese translations" 2>&1 | Out-Null
+        git pull -q --rebase 2>&1 | Out-Null
+        git push -q 2>&1 | Out-File -Append $log
+        "pushed translations $(Get-Date -Format o)" | Out-File -Append $log
+      }
+    } catch { "push failed: $_" | Out-File -Append $log } finally { Pop-Location }
     Start-Sleep -Seconds 600
   }
 }).AddArgument($root)
